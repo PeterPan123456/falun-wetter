@@ -34,9 +34,11 @@ jobs:
           restore-keys: wetter-
       - run: python3 update.py
       - run: |
-          mkdir -p site/data
+          mkdir -p site/data site/s
           cp index.html site/
           cp data/data.js site/data/
+          cp data/mini.html site/s/index.html
+          cp data/mini.txt site/s/sms.txt
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

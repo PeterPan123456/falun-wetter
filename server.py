@@ -4,7 +4,8 @@ import http.server, json, os, subprocess, sys, threading, time, webbrowser
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "data", "data.js")
 PORT, MAX_AGE = 8765, 3 * 3600
-FILES = {"/": ("index.html", "text/html"), "/index.html": ("index.html", "text/html"), "/data/data.js": ("data/data.js", "text/javascript")}
+FILES = {"/": ("index.html", "text/html"), "/index.html": ("index.html", "text/html"), "/data/data.js": ("data/data.js", "text/javascript"),
+         "/s/": ("data/mini.html", "text/html"), "/s/sms.txt": ("data/mini.txt", "text/plain")}
 lock = threading.Lock()
 state = dict(running=False, error=None)
 

@@ -5,6 +5,7 @@ geeicht an Messwerten der SMHI-Station Falun-Lugnet.
 
 - `update.py` holt die Daten und rechnet die Vorhersage (nur Python-Standardbibliothek)
 - `index.html` zeigt das Ergebnis
+- `/s/` ist die Mini-Version (unter 1 KB), `/s/sms.txt` derselbe Inhalt in höchstens 160 Zeichen
 - `python3 server.py` startet alles lokal unter http://localhost:8765
 - GitHub Actions rechnet bis 12. Januar alle 3 Stunden neu und veröffentlicht auf GitHub Pages
 

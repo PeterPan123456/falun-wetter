@@ -9,7 +9,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE, DATA = os.path.join(HERE, "cache"), os.path.join(HERE, "data")
 LAT, LON, STATION = 60.6185, 15.6574, "105370"
 T0, T1 = dt.date(2027, 1, 1), dt.date(2027, 1, 10)
-DAYS = [T0 + dt.timedelta(i) for i in range((T1 - T0).days + 1)]
+# Gerechnet wird ab heute, damit die Mini-Seite immer die nächsten Tage hat; die große Seite zeigt nur T0 bis T1
+TODAY = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=1)).date()  # Ortszeit Falun im Winter
+START, END = min(TODAY, T0), max(TODAY + dt.timedelta(3), T1)
+DAYS = [START + dt.timedelta(i) for i in range((END - START).days + 1)]
 UTC = dt.timezone.utc
 UA = "falun-weather-tool/1.0"
 H = 3600
@@ -407,11 +410,37 @@ def fetch_smhi():
                      for x in json.loads(b)["timeSeries"] if "air_temperature" in x["data"]]), ts, st
 
 
+# ---------- Mini-Seite und SMS-Text ----------
+def write_mini(days, now):
+    """mini.txt passt in eine einzige SMS (160 Zeichen, nur ASCII); mini.html ist dieselbe Tabelle als kleinste Webseite."""
+    loc = now + dt.timedelta(hours=1)
+    rows = []
+    for d in days:
+        if TODAY.isoformat() <= d["date"] <= (TODAY + dt.timedelta(3)).isoformat() and "tmax" in d:
+            day = dt.date.fromisoformat(d["date"])
+            z = lambda x: "%d" % round(x)
+            rows.append(("Mo Di Mi Do Fr Sa So".split()[day.weekday()] + str(day.day), z(d["tmax"]["best"]), z(d["tmin"]["best"]),
+                         z(d["tmin"]["p10"]), z(100 * (d["p_precip"] or 0)), z(d["snow"][1] if d["snow"] else 0), z(d["wind"][1] if d["wind"] else 0)))
+    if not rows:
+        return
+    sms = "Falun %s %sh\n" % (loc.strftime("%d.%m."), loc.strftime("%H")) + "\n".join("%s %s/%s(%s) N%s%% S%s W%s" % x for x in rows)
+    if len(sms) > 160 or not sms.isascii():
+        raise RuntimeError("SMS-Text passt nicht in eine SMS: %r" % sms)
+    head = ("", "max", "min", "kalt", "nass", "cm", "m/s")
+    line = lambda c: c[0].ljust(4) + "".join(x.rjust(5) for x in c[1:])
+    page = ("<!DOCTYPE html><html lang=de><meta charset=utf-8><meta name=viewport content=width=device-width><link rel=icon href=data:,>"
+            "<title>Falun</title><pre>Falun %s Uhr\n\n%s\n%s\n\nkalt = kaelteste Nacht 1:10\nnass = %% ab 1 mm, cm = Schnee</pre>"
+            % (loc.strftime("%d.%m. %H:%M"), line(head), "\n".join(line(x) for x in rows)))
+    for name, t in (("mini.txt", sms), ("mini.html", page)):
+        with open(os.path.join(DATA, name), "w") as f:
+            f.write(t)
+
+
 # ---------- Hauptlauf ----------
 def run():
     os.makedirs(CACHE, exist_ok=True), os.makedirs(DATA, exist_ok=True)
     now = dt.datetime.now(UTC)
-    today = now.date()
+    today = TODAY
     d0 = min(today, T0)
     ex = cf.ThreadPoolExecutor(10)
     J = {}
@@ -426,13 +455,13 @@ def run():
     s0 = d0 - dt.timedelta(1)
     J["det"] = ex.submit(source, "det", "Open-Meteo", "%d Wettermodelle" % len(MODELS), lambda: om("api", "forecast", dict(
         latitude=LAT, longitude=LON, models=",".join(MODELS), hourly="temperature_2m,precipitation", start_date=s0,
-        end_date=T1 + dt.timedelta(1)), H))
+        end_date=END + dt.timedelta(1)), H))
     J["sun"] = ex.submit(source, "sun", "Open-Meteo", "Sonnenzeiten", lambda: om("api", "forecast", dict(
         latitude=LAT, longitude=LON, daily="sunrise,sunset,daylight_duration", start_date=T0, end_date=T1,
         timezone="Europe/Stockholm"), 24 * H))
     for e, (_, _, nm) in ENS.items():
         J["ens", e] = ex.submit(source, "ens_" + e, nm, "Ensemble", lambda e=e: om("ensemble-api", "ensemble", dict(
-            latitude=LAT, longitude=LON, models=e, start_date=s0, end_date=T1 + dt.timedelta(1), wind_speed_unit="ms",
+            latitude=LAT, longitude=LON, models=e, start_date=s0, end_date=END + dt.timedelta(1), wind_speed_unit="ms",
             hourly="temperature_2m,precipitation,wind_speed_10m,cloud_cover"), 2 * H))
     J["metno"] = ex.submit(source, "metno", "MET Norway (yr.no)", "Offizielle Vorhersage", fetch_metno)
     J["smhi"] = ex.submit(source, "smhi", "SMHI", "Offizielle Vorhersage", fetch_smhi)
@@ -617,6 +646,10 @@ def run():
     lo, hi = min(rows(0, "tmin")), max(rows(0, "tmax"))
     lastday = max(obs["tmean"])
     snowday = max(obs["snow"]) if obs["snow"] else None
+    write_mini(out_days, now)
+    keep = lambda d: T0.isoformat() <= d <= T1.isoformat()
+    out_days = [d for d in out_days if keep(d["date"])]
+    hourly = [x for x in hourly if keep(dt.datetime.fromtimestamp(x[0] + H, UTC).date().isoformat())]
     data = dict(
         generated=int(now.timestamp()), station=dict(name="Falun-Lugnet", lat=LAT, lon=LON, height=161),
         days=out_days, hourly=hourly, verification=ver, precip_skill=pskill,
