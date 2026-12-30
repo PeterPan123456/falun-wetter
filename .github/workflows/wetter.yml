@@ -3,9 +3,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-  schedule: # alle 3 Stunden, nur im Vorhersagezeitraum
-    - cron: "17 */3 30,31 12 *"
-    - cron: "17 */3 1-12 1 *"
+  schedule: # Radar alle 15 Minuten, Vorhersage alle 3 Stunden (siehe unten), nur im Vorhersagezeitraum
+    - cron: "4,19,34,49 * 30,31 12 *"
+    - cron: "4,19,34,49 * 1-12 1 *"
 permissions:
   contents: read
   pages: write
@@ -25,20 +25,38 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - uses: actions/cache@v6 # Archive und letzter Stand, schont die freien Wetterdienste
+      - uses: actions/cache/restore@v6 # Archive und letzter Stand, schont die freien Wetterdienste
         with:
           path: |
             cache
             data
           key: wetter-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: wetter-
-      - run: python3 update.py
+      - name: Vorhersage, falls älter als 3 Stunden oder von Hand gestartet
+        id: vorhersage
+        run: |
+          if [ "${{ github.event_name }}" != schedule ] || [ -z "$(find data -name data.js -mmin -175 2>/dev/null)" ]; then
+            python3 update.py
+            echo "neu=1" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/cache/save@v6
+        if: steps.vorhersage.outputs.neu
+        with:
+          path: |
+            cache
+            data
+          key: wetter-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Radar, bei Ausfall bleibt die letzte Radarseite stehen
+        run: |
+          pip install -q h5py numpy
+          python3 radar.py || { echo "::warning::Radar nicht erneuert"; curl -sfL https://peterpan123456.github.io/falun-wetter/r/ -o data/radar.html; }
       - run: |
-          mkdir -p site/data site/s
+          mkdir -p site/data site/s site/r
           cp index.html site/
           cp data/data.js site/data/
           cp data/mini.html site/s/index.html
           cp data/mini.txt site/s/sms.txt
+          cp data/radar.html site/r/index.html
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

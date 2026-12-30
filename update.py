@@ -429,7 +429,7 @@ def write_mini(days, now):
     head = ("", "max", "min", "kalt", "nass", "cm", "m/s")
     line = lambda c: c[0].ljust(4) + "".join(x.rjust(5) for x in c[1:])
     page = ("<!DOCTYPE html><html lang=de><meta charset=utf-8><meta name=viewport content=width=device-width><link rel=icon href=data:,>"
-            "<title>Falun</title><pre>Falun %s Uhr\n\n%s\n%s\n\nkalt = kaelteste Nacht 1:10\nnass = %% ab 1 mm, cm = Schnee</pre>"
+            "<title>Falun</title><pre>Falun %s Uhr\n\n%s\n%s\n\nkalt = kaelteste Nacht 1:10\nnass = %% ab 1 mm, cm = Schnee</pre><a href=../r/>Radar</a>"
             % (loc.strftime("%d.%m. %H:%M"), line(head), "\n".join(line(x) for x in rows)))
     for name, t in (("mini.txt", sms), ("mini.html", page)):
         with open(os.path.join(DATA, name), "w") as f:
