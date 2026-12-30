@@ -49,14 +49,14 @@ jobs:
       - name: Radar, bei Ausfall bleibt die letzte Radarseite stehen
         run: |
           pip install -q h5py numpy
-          python3 radar.py || { echo "::warning::Radar nicht erneuert"; curl -sfL https://peterpan123456.github.io/falun-wetter/r/ -o data/radar.html; }
+          python3 radar.py
       - run: |
-          mkdir -p site/data site/s site/r
+          mkdir -p site/data site/s
           cp index.html site/
           cp data/data.js site/data/
           cp data/mini.html site/s/index.html
           cp data/mini.txt site/s/sms.txt
-          cp data/radar.html site/r/index.html
+          cp -r data/r site/r
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

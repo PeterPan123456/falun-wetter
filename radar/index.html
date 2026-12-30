@@ -1,0 +1,52 @@
+<!DOCTYPE html><html lang=de><meta charset=utf-8><meta name=viewport content=width=device-width><link rel=icon href=data:,><title>Regen Falun</title>
+<style>body{margin:8px auto;padding:0 8px;max-width:560px;font:16px/1.4 sans-serif}canvas,input{display:block;width:100%;margin:0}button{font:inherit;padding:10px 12px;margin:6px 6px 0 0}p{margin:8px 0}</style>
+<b id=t>Regen Falun</b><canvas id=c width=672 height=672></canvas><canvas id=g width=560 height=40></canvas><input id=s type=range min=0 max=0 aria-label=Zeit>
+<div id=b></div><p id=l>Lade …<p id=x><p>Blau: leicht, mittel, stark. Grau: keine Daten. Balken: Falun. Hintergrund weiß: Radar, beige: Kurzfristprognose, grün: Modell. Daten: SMHI
+<script>
+const $=i=>document.getElementById(i),n=56,m=n*n,mem={},now=()=>Date.now()/1e3;
+// Speicher: überlebt Neuladen und Verbindungsabbruch; ohne localStorage wenigstens bis zum Schließen
+const rd=k=>{try{return localStorage["r"+k]||mem[k]}catch(e){return mem[k]}},wr=(k,v)=>{mem[k]=v;try{localStorage["r"+k]=v}catch(e){}};
+const by=(d,i)=>d.charCodeAt(i)||0,hex=d=>[0,1,2,3].map(i=>by(d,i).toString(16).padStart(2,0)).join("");
+const good=d=>{let h=7;for(let i=4;i<d.length;i++)h=(Math.imul(h,31)+by(d,i))>>>0;return d.length>5&&h.toString(16).padStart(8,0)==hex(d)};
+// Gegenstück zu encode() in radar.py
+function dec(D,i,F){let x=0,l=0,h=2**32-1,Q=[],C={};const B=()=>by(D,i++),g=p=>Q[p]|0;for(let j=4;j--;)x=(x<<8|B())>>>0;
+for(let p=0;p<F*m;p++){let k=""+g(p-1)+g(p-n)+g(p-n+1)+g(p-m)+g(p-m+1),v=0;for(;v<4;v++){const q=C[k+v]||(C[k+v]=[.4,.4]),M=l+Math.floor((h-l)*(q[1]/(q[0]+q[1]))),b=x<=M?1:0;b?h=M:l=M+1;q[b]++;for(;l>>>24==h>>>24;x=(x<<8|B())>>>0)l=l<<8>>>0,h=(h<<8|255)>>>0;if(!b)break}Q[p]=v}
+return[...Array(F)].map((_,f)=>Q.slice(f*m,f*m+m))}
+let I,fr=[],at=0,play=0,known={};
+const idx=()=>{const v=rd("i");if(!v)return;const[a,x]=v.split("|"),q=a.split(" ");return{g:+q[0],b:+q[1],h:q.slice(2),x}};
+const names=()=>["n",...I.h.slice(1).map((_,k)=>I.b+k)];
+const pic=q=>[0,1].map(z=>{const o=document.createElement("canvas");o.width=o.height=n;const e=o.getContext("2d");q.forEach((v,p)=>{if(z?v>3:v&&v<4)e.fillStyle=["","#8cf","#27e","#008","#bbb"][v],e.fillRect(p%n,p/n|0,1,1)});return o});
+function part(k){const d=(rd(k)||"").split("\n").slice(1).join("\n");if(!d)return;const h=hex(d);if(known[k]&&known[k].h==h)return known[k];let o;
+if(k=="n"){const T=((by(d,4)<<24|by(d,5)<<16|by(d,6)<<8|by(d,7))>>>0),F=by(d,8),A=by(d,9),s=i=>(by(d,i)<<24>>24)/2,q=dec(d,12,F);o={T,F,A,f:q.map((v,i)=>({t:T-(F-1-i)*900,q:v,k:0,d:0}))};for(let a=1;a<=A;a++)o.f.push({t:T+a*900,k:1,d:a,u:s(10),v:s(11),q:q[F-1]})}
+else{const s=by(d,4);o={f:dec(d,5,12).map((q,i)=>({t:k*43200-3600+i*3600,q,k:i<s?0:2,d:0}))}}
+o.h=h;return known[k]=o}
+function join(jump){if(!I)return;const was=fr[at]&&fr[at].t,N=part("n"),a=N?N.f[0].t:0,z=N?N.f[N.f.length-1].t:0;fr=N?[...N.f]:[];
+for(const k of names().slice(1)){const p=part(k);if(p)fr.push(...p.f.filter(f=>f.t<a||f.t>z))}
+fr=fr.filter(f=>f.t>=I.b*43200-3600).sort((p,q)=>p.t-q.t);if(!fr.length)return;$("s").max=fr.length-1;go(jump||!was?now():was)}
+const go=T=>{let i=0;fr.forEach((f,j)=>{if(Math.abs(f.t-T)<Math.abs(fr[i].t-T))i=j});at=i;draw()};
+const fal=f=>{const x=28-Math.round(f.d*(f.u||0)/4),y=28-Math.round(f.d*(f.v||0)/4);return x<0||y<0||x>=n||y>=n?0:f.q[y*n+x]};
+const day=(t,o)=>new Date(t*1e3).toLocaleString("de",{timeZone:"Europe/Stockholm",...o}),PA="@MAP@",PB="@BORDER@";
+function draw(){const f=fr[at];if(!f)return;const c=$("c").getContext("2d"),P=f.q.p||(f.q.p=pic(f.q));c.setTransform(3,0,0,3,0,0);c.fillStyle=["#fff","#f4efe2","#e9f3e6"][f.k];c.fillRect(0,0,224,224);c.drawImage(P[1],0,0,224,224);c.drawImage(P[0],f.d*(f.u||0),f.d*(f.v||0),224,224);
+c.lineWidth=.7;c.strokeStyle="#555";c.stroke(new Path2D(PA));c.setLineDash([3,3]);c.stroke(new Path2D(PB));c.setLineDash([]);c.fillStyle="#c00";c.fillRect(110,110,4,4);c.font="9px sans-serif";
+"Falun,116,111,Mora,82,91,Gävle,153,106,Stockholm,176,180,Örebro,102,187,Sundsvall,146,14,Karlstad,46,181,Sveg,77,34".replace(/([^,]+),(\d+),(\d+)/g,(_,w,X,Y)=>{c.fillText(w,X,Y);c.fillStyle="#333"});
+$("t").textContent=day(f.t,{weekday:"short",day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"})+" · "+["Radar","Kurzfristprognose","Modell"][f.k];$("s").value=at;
+const e=$("g").getContext("2d"),w=560/fr.length;e.clearRect(0,0,560,40);e.font="12px sans-serif";let j=-1;fr.forEach((q,i)=>{if(Math.abs(q.t-now())<Math.abs((fr[j]||{t:0}).t-now()))j=i;const v=fal(q);if(v){e.fillStyle=["","#8cf","#27e","#008","#ccc"][v];const H=[0,9,17,26,4][v];e.fillRect(i*w,40-H,Math.max(1,w-1),H)}if(!i||(q.t+3600)%86400==0){e.fillStyle="#333";e.fillRect(i*w,0,1,40);e.fillText(day(q.t,{weekday:"short"}),i*w+4,11)}});
+e.fillStyle="#c00";e.fillRect(j*w,14,2,26);e.strokeStyle="#000";e.strokeRect(at*w,13,Math.max(3,w),26)}
+// ---- Laden: jedes Stück einzeln, nach Abbruch geht es beim fehlenden Stück weiter ----
+let busy=0,wake=()=>{},got=0;const nap=s=>new Promise(r=>{wake=r;setTimeout(r,s*1e3)});
+async function get(u,wait,bin){const c=new AbortController,z=setTimeout(()=>c.abort(),wait*1e3);try{const r=await fetch(u,{cache:"no-cache",signal:c.signal});if(!r.ok)throw r.status;if(!bin)return await r.text();return String.fromCharCode(...new Uint8Array(await r.arrayBuffer()))}finally{clearTimeout(z)}}
+// Zukunftsstücke ändern sich stündlich ein wenig: neu laden erst, wenn sie 3 Stunden alt sind
+const todo=all=>names().filter((k,i)=>{const v=rd(k);if(!v)return 1;const[a,...d]=v.split("\n");if(hex(d.join("\n"))==I.h[i])return 0;return all||k=="n"||k*43200-3600<now()||I.g-a>10800}).sort((a,b)=>rank(a)-rank(b));
+const rank=k=>{if(k=="n")return-1;const d=k-Math.floor((now()+3600)/43200);return d<0?90-d:d};
+function say(x){const a=names().length,h=names().filter(k=>rd(k)).length,old=now()-I.g;$("l").textContent=(h<a?h+" von "+a+" Teilen da. ":"Vollständig. ")+"Stand "+day(I.g,{weekday:"short",hour:"2-digit",minute:"2-digit"})+(old>5400?" (veraltet)":"")+(x?" · "+x:"");$("x").textContent=I.x}
+async function load(all){if(busy){wake();return}busy=1;let w=1,wait=20,t0=0;for(;;){try{if(!I||now()-t0>600){if(I)say("Suche Neues …");const v=await get("i.txt",wait);if(!/^\d+ \d+( [0-9a-f]{8})+\|/.test(v))throw 0;wr("i",v);I=idx();t0=now();for(let k=I.b-20;k<I.b;k++)try{localStorage.removeItem("r"+k)}catch(e){}}
+let L;while((L=todo(all)).length){say("lade weiter, noch "+L.length);const k=L[0],d=await get(k+".bin",wait,1);if(!good(d))throw 0;const same=hex(d)==I.h[names().indexOf(k)];wr(k,I.g+"\n"+d);got++;w=1;join();if(!same){t0=0;throw 1}}
+say();break}catch(e){if(e===404)t0=0;for(let s=w;s>0;s--){const x="Verbindung unterbrochen, weiter in "+s+" s";I?say(x):$("l").textContent=x;let hit=1;await Promise.race([nap(1).then(()=>hit=0),new Promise(r=>addEventListener("online",r,{once:true}))]);if(hit)break}w=Math.min(15,w*2);wait=Math.min(90,wait+10)}}
+busy=0;join()}
+const bt=(x,f)=>{const b=document.createElement("button");b.textContent=x;b.onclick=()=>f(b);$("b").append(b);return b},stop=()=>{clearInterval(play);play=0;pb.textContent="Abspielen"};
+const pb=bt("Abspielen",()=>{if(play)return stop();pb.textContent="Pause";play=setInterval(()=>{at=(at+1)%fr.length;draw()},300)});
+bt("Jetzt",()=>{stop();go(now())});[1,2].forEach(d=>bt(day(now()+d*86400,{weekday:"long"}),()=>{stop();go((Math.floor((now()+3600)/86400)+d)*86400-3600+21600)}));bt("Neu laden",()=>load(1));
+$("c").onclick=()=>pb.click();$("s").oninput=()=>{stop();at=+$("s").value;draw()};
+I=idx();if(I){join(1);say()}load();setInterval(()=>{if(!document.hidden)load()},9e5);document.onvisibilitychange=()=>{if(!document.hidden&&I&&now()-I.g>900)load()};
+if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
+</script>

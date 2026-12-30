@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
-"""Regenradar mit minimaler Datenmenge: 2 Stunden SMHI-Radar plus Kurzfristprognose in einer Seite von wenigen KB.
+"""Niederschlagskarte mit minimaler Datenmenge: heute und die nächsten zwei Tage.
 
-Das Radarbild (2 km) wird auf 8-km-Kacheln mit 3 Stufen verkleinert und mit adaptiver arithmetischer Kodierung
-gepackt. Die Prognose kostet nur zwei Zahlen: Der Browser verschiebt das letzte Bild in Zugrichtung.
-Braucht h5py und numpy."""
-import base64, datetime as dt, io, json, math, os, sys, time, urllib.error, urllib.request
+Bis jetzt SMHI-Radar, dann bis 2 Stunden Kurzfristprognose (verschobenes Radarbild), danach das SMHI-Modell.
+Alles auf 8-km-Kacheln mit 3 Stufen, adaptiv arithmetisch kodiert und in kleine, einzeln geprüfte Dateien geteilt,
+die der Browser nach einem Verbindungsabbruch nicht noch einmal laden muss. Braucht h5py und numpy."""
+import concurrent.futures as cf, datetime as dt, gzip, io, json, math, os, sys, threading, time, urllib.error, urllib.request
 import h5py
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 API = "https://opendata-download-radar.smhi.se/api/version/latest/area/sweden/product/comp/"
+MODEL = "https://opendata-download-metfcst.smhi.se/api/category/snow1g/version/1/"
+LIVE = "https://peterpan123456.github.io/falun-wetter/r/"
+OUT = os.path.join(HERE, "data", "r")
 UTC = dt.timezone.utc
+BLOCK = 12                      # Stunden je Datei
 H, CELL, N = 112, 4, 56        # halbe Kantenlänge in 2-km-Pixeln, Pixel je Kachel, Kacheln je Seite
 STEP, FRAMES, AHEAD = 15, 9, 8  # Minuten je Bild, gemessene Bilder, Prognosebilder
 LEVELS = (.1, .5, 2)            # mm/h
@@ -35,18 +39,26 @@ def pixel(lon, lat):
 FX, FY = (round(v) for v in pixel(15.6355, 60.6065))
 
 
+gate, slot = threading.Lock(), [0.0]
+
+
 def get(url):
     for i in range(3):
+        with gate:  # höchstens 3 Abrufe pro Sekunde, SMHI erlaubt 40 in 10 Sekunden
+            time.sleep(max(0, slot[0] - time.time()))
+            slot[0] = time.time() + .33
         try:
-            time.sleep(.3)  # erlaubt sind 40 Abrufe in 10 Sekunden
-            return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "falun-weather-tool/1.0"}), timeout=30).read()
+            q = urllib.request.Request(url, headers={"User-Agent": "falun-weather-tool/1.0", "Accept-Encoding": "gzip"})
+            with urllib.request.urlopen(q, timeout=30) as f:
+                b = f.read()
+                return gzip.decompress(b) if f.headers.get("Content-Encoding") == "gzip" else b
         except urllib.error.HTTPError as e:
             if e.code != 429 and e.code < 500:
                 raise
             time.sleep(32 if e.code == 429 else 3)
         except OSError:
             time.sleep(3)
-    raise RuntimeError("Radar nicht erreichbar: " + url)
+    raise RuntimeError("Nicht erreichbar: " + url)
 
 
 def rate(a):
@@ -57,27 +69,61 @@ def rate(a):
 
 
 def fetch(now):
-    """Neuestes Bild und 8 Vorgänger im Abstand von 15 Minuten"""
+    """Neueste 9 Bilder im Abstand von 15 Minuten und die vollen Stunden der letzten 24 Stunden"""
     links = {}
-    for d in {now.date(), (now - dt.timedelta(hours=22)).date()}:
+    for d in {now.date(), (now - dt.timedelta(hours=24)).date()}:
         for f in json.loads(get(API + d.strftime("%Y/%m/%d.json")))["files"]:
             for x in f["formats"]:
                 if x["key"] == "h5":
                     links[dt.datetime.strptime(f["valid"], "%Y-%m-%d %H:%M").replace(tzinfo=UTC)] = x["link"]
-    last, out = max(links), []
-    # 7 ältere Bilder (alle 3 Stunden) nur zum Erkennen fester Störechos, dann die 9 Bilder der Animation
-    for back in [180 * i for i in range(7, 0, -1)] + [STEP * i for i in range(FRAMES - 1, -1, -1)]:
-        want = last - dt.timedelta(minutes=back)
+    last = max(links)
+    top = last.replace(minute=0)
+    hours = [top - dt.timedelta(hours=i) for i in range(23, -1, -1)]
+    fine = [last - dt.timedelta(minutes=STEP * i) for i in range(FRAMES - 1, -1, -1)]
+
+    def one(want):
         t = min(links, key=lambda x: abs(x - want))
         if abs(t - want) > dt.timedelta(minutes=5):
-            if back > STEP * FRAMES:
-                continue
-            raise RuntimeError("Radarbilder fehlen um %s" % want)
+            return None
         a = h5py.File(io.BytesIO(get(links[t])), "r")["dataset1/data3/data"][()]
         if a.shape != (881, 458):
             raise RuntimeError("Unerwartetes Radarformat %s" % (a.shape,))
-        out.append(rate(a[FY - H:FY + H, FX - H:FX + H].astype(float)))
-    return last, declutter(np.array(out))[-FRAMES:]
+        return rate(a[FY - H:FY + H, FX - H:FX + H].astype(float))
+    with cf.ThreadPoolExecutor(4) as ex:
+        got = list(ex.map(one, hours + fine))
+    if any(a is None for a in got[-FRAMES:]):
+        raise RuntimeError("Radarbilder fehlen um %s" % last)
+    got = declutter(np.array([a if a is not None else np.full((2 * H, 2 * H), np.nan) for a in got]))
+    return last, got[-FRAMES:], dict(zip(hours, got))
+
+
+def fetch_model(times):
+    """SMHI-Modell: mm je Stunde für die Stunde vor dem Zeitpunkt, auf Kacheln gemittelt"""
+    pts = np.array(json.loads(get(MODEL + "geotype/multipoint.json?downsample=3"))["coordinates"])
+    xy = np.array([pixel(*p) for p in pts])
+    x, y = (xy[:, 0] - FX + H) // CELL, (xy[:, 1] - FY + H) // CELL
+    use = (x >= 0) & (x < N) & (y >= 0) & (y < N)
+    cell = (y * N + x)[use].astype(int)
+    steps = sorted(dt.datetime.strptime(t, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC) for t in json.loads(get(MODEL + "times.json"))["time"])
+    need = {t: next((q for q in steps if q >= t), None) for t in times}
+
+    def one(q):
+        p = "precipitation_amount_mean_deterministic"
+        d = json.loads(get(MODEL + q.strftime("geotype/multipoint/time/%Y%m%dT%H%M%SZ/parameter/") + p + "/data.json?with-geo=false&downsample=3"))["timeSeries"][0]
+        a = np.array(d["data"][p], float)
+        if len(a) != len(pts):
+            raise RuntimeError("Modellraster passt nicht: %d statt %d" % (len(a), len(pts)))
+        # Bei groben Zeitschritten ist der Wert die Summe über das ganze Intervall
+        span = (q - dt.datetime.strptime(d["intervalParametersStartTime"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)).total_seconds() / 3600
+        a = a[use]
+        ok = a < 9000
+        n = np.bincount(cell[ok], minlength=N * N)
+        s = np.bincount(cell[ok], a[ok], minlength=N * N) / max(1, span)
+        return np.where(n > 0, s / np.maximum(n, 1), np.nan).reshape(N, N)
+    with cf.ThreadPoolExecutor(4) as ex:
+        uniq = sorted({q for q in need.values() if q})
+        val = dict(zip(uniq, ex.map(one, uniq)))
+    return {t: val[q] if q else np.full((N, N), np.nan) for t, q in need.items()}
 
 
 def box(a, k):
@@ -165,49 +211,92 @@ def encode(Q):
     return bytes(out + bytes([hi >> 24]))
 
 
-PAGE = """<!DOCTYPE html><html lang=de><meta charset=utf-8><meta name=viewport content=width=device-width><link rel=icon href=data:,><title>Radar Falun</title><style>body{margin:8px;font:16px sans-serif}canvas,input{display:block;width:100%;max-width:560px}</style><b id=t>Radar Falun</b><canvas id=c width=672 height=672></canvas><input id=s type=range min=0 aria-label=Zeit><p>@TEXT@<p>Blau: leicht, mittel, stark. Grau: keine Messung. Antippen: Pause. 450 x 450 km. Daten: SMHI<script>
-D=atob("@DATA@");T=@TIME@;F=@FRAMES@;A=@AHEAD@;U=@DX@;V=@DY@;i=x=l=0;h=2**32-1;Q=[];C={};n=56;m=n*n;B=_=>D.charCodeAt(i++)||0;for(j=4;j--;)x=(x<<8|B())>>>0;g=p=>Q[p]|0
-for(p=0;p<F*m;Q[p++]=v)for(k=""+g(p-1)+g(p-n)+g(p-n+1)+g(p-m)+g(p-m+1),v=0;v<4;v++){q=C[k+v]||(C[k+v]=[.4,.4]);M=l+Math.floor((h-l)*(q[1]/(q[0]+q[1])));b=x<=M?1:0;b?h=M:l=M+1;q[b]++;for(;l>>>24==h>>>24;x=(x<<8|B())>>>0)l=l<<8>>>0,h=(h<<8|255)>>>0;if(!b)break}
-c=document.getElementById("c").getContext("2d");s=document.getElementById("s");t=document.getElementById("t");s.max=F+A-1
-P=[...Array(F)].map((_,f)=>[0,1].map(z=>{o=document.createElement("canvas");o.width=o.height=n;e=o.getContext("2d");for(p=0;p<m;p++)if(v=Q[f*m+p],z?v>3:v&&v<4)e.fillStyle=["","#8cf","#27e","#008","#bbb"][v],e.fillRect(p%n,p/n|0,1,1);return o}))
-R=_=>{f=+s.value;a=Math.max(0,f-F+1);f-=a;c.setTransform(3,0,0,3,0,0);c.fillStyle=a?"#f4efe2":"#fff";c.fillRect(0,0,224,224);c.drawImage(P[f][1],0,0,224,224);c.drawImage(P[f][0],a*U,a*V,224,224);c.lineWidth=.7;c.strokeStyle="#555";c.stroke(new Path2D("@MAP@"));c.setLineDash([3,3]);c.stroke(new Path2D("@BORDER@"));c.setLineDash([]);c.fillStyle="#c00";c.fillRect(110,110,4,4);c.font="9px sans-serif";"Falun,116,111,Mora,82,91,G\\u00e4vle,153,106,Stockholm,176,180,\\u00d6rebro,102,187,Sundsvall,146,14,Karlstad,46,181,Sveg,77,34".replace(/([^,]+),(\\d+),(\\d+)/g,(_,w,X,Y)=>{c.fillText(w,X,Y);c.fillStyle="#333"});w=T+(f+a)*900-(F-1)*900;t.textContent=new Date(w*1e3).toLocaleTimeString("de",{timeZone:"Europe/Stockholm",hour:"2-digit",minute:"2-digit"})+(a?" Prognose":" gemessen")+(Date.now()/1e3-T>5400?" (Daten veraltet)":"")}
-z=1;W=0;s.oninput=_=>{z=0;R()};document.getElementById("c").onclick=_=>z=!z;s.value=0;R();setInterval(_=>{if(z){if(+s.value==s.max&&W++<4)return;W=0;s.value=(+s.value+1)%(F+A);R()}},350)
-</script>"""
+def classes(a):
+    """Kacheln mit mm/h -> Stufe 0 bis 3, 4 = keine Daten"""
+    return np.where(np.isnan(a), 4, np.digitize(np.nan_to_num(a), LEVELS))
 
 
-def build(last, R):
-    miss = np.isnan(R)
-    R = np.nan_to_num(R)
-    Q = np.array([np.digitize(tiles(a), LEVELS) for a in R])
-    Q[np.array([tiles(m) for m in miss]) > .5] = 4
-    mv, ok, test, still = nowcast(R)
-    ahead = AHEAD if ok else 0
+def tiles_nan(a):
+    v = tiles(np.nan_to_num(a))
+    return np.where(tiles(np.isnan(a)) > .5, np.nan, v)
+
+
+def seal(b):
+    """4 Byte Prüfsumme voran, damit halb geladene Dateien auffallen"""
+    h = 7
+    for c in b:
+        h = (h * 31 + c) & 0xffffffff
+    return h.to_bytes(4, "big") + b
+
+
+def falun_text(last, R, mv, ok):
     clock = lambda k: (last + dt.timedelta(minutes=STEP * k, hours=1)).strftime("%H:%M")  # Winterzeit
-    wet = [shift(R[-1], mv * k)[H - 4:H + 4, H - 4:H + 4].mean() > LEVELS[0] for k in range(ahead + 1)]
-    if miss[-1][H - 4:H + 4, H - 4:H + 4].mean() > .5:
-        text = "Falun: keine Radarmessung."
-    elif wet[0]:
-        text = "Falun %s: Niederschlag" % clock(0) + ("" if not ok else ", Ende etwa %s." % clock(wet.index(False)) if False in wet else ", hält 2 Stunden an.")
+    mid = np.s_[H - 4:H + 4, H - 4:H + 4]
+    if np.isnan(R[-1][mid]).mean() > .5:
+        return "Keine Radarmessung in Falun."
+    now = np.nan_to_num(R[-1])
+    wet = [shift(now, mv * k)[mid].mean() > LEVELS[0] for k in range((AHEAD if ok else 0) + 1)]
+    text = "%s Uhr in Falun: %s" % (clock(0), "Niederschlag" if wet[0] else "trocken")
+    if not ok:
+        return text + "."
+    if (not wet[0]) in wet:
+        text += (", Ende etwa %s." if wet[0] else ", Niederschlag ab etwa %s.") % clock(wet.index(not wet[0]))
     else:
-        text = "Falun %s: trocken" % clock(0) + ("" if not ok else ", Niederschlag ab etwa %s." % clock(wet.index(True)) if True in wet else ", bleibt 2 Stunden so.")
-    if ok:
-        kmh = math.hypot(*mv) * 2 * 60 / STEP
-        if kmh >= 5:
-            text += " Zug mit %d km/h nach %s." % (round(kmh / 5) * 5, ("O", "SO", "S", "SW", "W", "NW", "N", "NO")[round(math.degrees(math.atan2(mv[0], mv[1])) / 45) % 8])
-    else:
-        text = text.rstrip(".") + ". Keine Prognose: Zugrichtung gerade zu unsicher oder kaum Niederschlag."
-    code = encode(Q)
-    page = PAGE
-    for k, v in dict(TEXT=text, DATA=base64.b64encode(code).decode(), TIME=int(last.timestamp()), FRAMES=len(R), AHEAD=ahead,
-                     DX="%g" % mv[1], DY="%g" % mv[0], MAP=MAP, BORDER=BORDER).items():
-        page = page.replace("@%s@" % k, str(v))
-    return page, Q, dict(text=text, bytes=len(code), ok=ok, test=round(float(test), 2), still=round(float(still), 2), motion=mv.tolist())
+        text += ", vermutlich noch 2 Stunden."
+    kmh = math.hypot(*mv) * 2 * 60 / STEP
+    if kmh >= 5:
+        text += " Zug %d km/h nach %s." % (round(kmh / 5) * 5, ("O", "SO", "S", "SW", "W", "NW", "N", "NO")[round(math.degrees(math.atan2(mv[0], mv[1])) / 45) % 8])
+    return text
+
+
+def build(last, R, hours, model_fn, now):
+    """-> Dateiname: Inhalt"""
+    mv, ok, test, still = nowcast(np.nan_to_num(R))
+    ahead = AHEAD if ok else 0
+    fine = np.array([classes(tiles_nan(a)) for a in R])
+    head = int(last.timestamp()).to_bytes(4, "big") + bytes([FRAMES, ahead] + [int(round(v * 2)) & 255 for v in (mv[1], mv[0])])
+    files = {"n.bin": seal(head + encode(fine))}
+    loc = now + dt.timedelta(hours=1)
+    start = loc.replace(hour=0, minute=0, second=0, microsecond=0) - dt.timedelta(hours=1)  # Mitternacht in Falun
+    times = [start + dt.timedelta(hours=i) for i in range(72)]
+    model = model_fn([t for t in times if t not in hours])
+    first = (int(start.timestamp()) + 3600) // (BLOCK * 3600)
+    sums = [files["n.bin"][:4].hex()]
+    for b in range(72 // BLOCK):
+        part = times[b * BLOCK:(b + 1) * BLOCK]
+        seen = sum(t in hours for t in part)
+        Q = np.array([classes(tiles_nan(hours[t]) if t in hours else model[t]) for t in part])
+        f = files["%d.bin" % (first + b)] = seal(bytes([seen]) + encode(Q))
+        sums.append(f[:4].hex())
+    files["i.txt"] = ("%d %d %s|%s" % (now.timestamp(), first, " ".join(sums), falun_text(last, R, mv, ok))).encode()
+    for name in ("index.html", "sw.js"):
+        with open(os.path.join(HERE, "radar", name), "rb") as f:
+            files[name] = f.read().replace(b"@MAP@", MAP.encode()).replace(b"@BORDER@", BORDER.encode())
+    return files, dict(prognose=ok, test=round(float(test), 2), still=round(float(still), 2), zug=mv.tolist())
+
+
+def mirror():
+    """Notfall: die zuletzt veröffentlichten Dateien übernehmen"""
+    i = get(LIVE + "i.txt")
+    first, n = int(i.split()[1]), len(i.split(b"|")[0].split()) - 3
+    names = ["index.html", "sw.js", "n.bin"] + ["%d.bin" % (first + k) for k in range(n)]
+    return {"i.txt": i, **{x: get(LIVE + x) for x in names}}
 
 
 if __name__ == "__main__":
-    last, R = fetch(dt.datetime.now(UTC))
-    page, _, info = build(last, R)
-    os.makedirs(os.path.join(HERE, "data"), exist_ok=True)
-    with open(os.path.join(HERE, "data", "radar.html"), "w", encoding="utf-8") as f:
-        f.write(page)
-    print(last, info, len(page), "Byte")
+    t = time.time()
+    try:
+        last, R, hours = fetch(dt.datetime.now(UTC))
+        files, info = build(last, R, hours, fetch_model, dt.datetime.now(UTC))
+        print("Radar bis", last, info)
+    except Exception as e:
+        print("::warning::Radar nicht erneuert: %r" % e)
+        files = mirror()
+    os.makedirs(OUT, exist_ok=True)
+    for x in os.listdir(OUT):
+        if x.endswith(".bin") and x not in files:
+            os.remove(os.path.join(OUT, x))
+    for x, b in files.items():
+        with open(os.path.join(OUT, x), "wb") as f:
+            f.write(b)
+    print({x: len(b) for x, b in files.items()}, "%.0f s" % (time.time() - t))
