@@ -1,0 +1,44 @@
+name: Wetter aktualisieren
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule: # alle 3 Stunden, nur im Vorhersagezeitraum
+    - cron: "17 */3 30,31 12 *"
+    - cron: "17 */3 1-12 1 *"
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  wetter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@v6 # Archive und letzter Stand, schont die freien Wetterdienste
+        with:
+          path: |
+            cache
+            data
+          key: wetter-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: wetter-
+      - run: python3 update.py
+      - run: |
+          mkdir -p site/data
+          cp index.html site/
+          cp data/data.js site/data/
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5

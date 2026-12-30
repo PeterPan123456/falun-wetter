@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wetter in Falun</title>
+<style>
+:root{color-scheme:light;--red:#7d1f1a;--redd:#651612;--ink:#1b2126;--mute:#59636b;--line:#e1e5e8;--axis:#b8c0c6;--blue:#257de0;--night:#0e1a24;--pale:#f3f5f6}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#fff;color:var(--ink);font:16px/1.55 "Avenir Next",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(4vw,16px)}.in{max-width:1240px;margin:auto}
+h1{font-size:clamp(30px,4.4vw,50px);line-height:1.08;margin:0 0 14px;font-weight:700;max-width:26ch;text-wrap:balance}
+h2{font-size:clamp(23px,2.6vw,32px);line-height:1.15;margin:0 0 8px;font-weight:700;text-wrap:balance}
+p{margin:0 0 14px;max-width:70ch}.sub{color:var(--mute)}
+button{font:inherit;font-weight:600;min-height:44px;padding:0 16px;border:0;border-radius:6px;cursor:pointer}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #6aabf1;outline-offset:2px}
+.top{background:var(--red);color:#fff}
+.meta{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:space-between;margin-bottom:clamp(18px,3vw,36px);font-size:15px}
+.meta button{background:#fff;color:var(--red)}.meta button:disabled{opacity:.7;cursor:progress}
+.lead{font-size:18px;max-width:64ch}
+.days{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;margin-top:28px;border-radius:8px;overflow:hidden}
+.day{background:var(--redd);padding:16px 14px}
+.day em{font-style:normal;font-weight:500;font-size:13px;opacity:.85;margin-left:6px}
+.day b{display:block;white-space:nowrap;font-size:15px}.day svg{width:52px;height:52px;display:block;margin:8px 0}
+.day .t{font-size:clamp(24px,2.5vw,33px);font-weight:700;line-height:1.1;white-space:nowrap}.day .t small{font-size:.6em;font-weight:500;opacity:.85}
+.day div.r{white-space:nowrap;font-size:14px;line-height:1.5;margin-top:6px}
+.map{background:var(--night);color:#fff}.map .sub{color:#b3c0ca}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.ctl button{background:#22323f;color:#fff}.ctl button[aria-pressed=true]{background:#fff;color:var(--night)}
+#stage{position:relative;border-radius:8px;overflow:hidden;background:#152430;aspect-ratio:16/9}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.time{display:flex;gap:14px;align-items:center;margin-top:14px;flex-wrap:wrap}
+.time input{flex:1 1 220px;accent-color:#fff;height:44px}.time output{font-weight:600;flex:0 0 13.5em;font-variant-numeric:tabular-nums}
+.time button{background:#fff;color:var(--night);width:112px}
+.leg{display:flex;gap:10px;align-items:center;font-size:14px;margin-top:8px;flex-wrap:wrap}.leg i{display:block;height:12px;width:200px;border-radius:3px}
+.chart{position:relative}.chart svg{display:block;width:100%;overflow:visible}
+.chart text{font-size:13px;fill:var(--mute);font-variant-numeric:tabular-nums}.chart text.k{fill:var(--ink);font-weight:600}
+.key{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:14px;color:var(--mute);margin:10px 0}.key span{display:flex;gap:7px;align-items:center}.key i{width:22px;height:12px;border-radius:2px}.key i.l{height:3px}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:#fff;border-radius:6px;padding:8px 11px;font-size:14px;line-height:1.4;display:none;white-space:pre;z-index:3}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(28px,4vw,64px)}
+.pale{background:var(--pale)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
+th,td{padding:9px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}th:first-child,td:first-child{text-align:left}
+thead th{color:var(--mute);font-weight:600}tr.us td{font-weight:700;background:var(--red);color:#fff}tr.sep td{border-top:2px solid var(--axis)}
+.fac{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:28px 36px;margin-top:22px}.fac strong{display:block;font-size:34px;line-height:1.15;font-weight:700}.fac b{display:block}.fac p{font-size:15px;color:var(--mute);margin:4px 0 0}
+.src{columns:3 250px;column-gap:36px;font-size:15px;padding:0;list-style:none}.src li{break-inside:avoid;padding:5px 0}.src small{color:var(--mute);font-size:14px;display:block}.src .bad{color:#b3231c;font-weight:600}
+#msg{background:#fff3cd;color:#4d3a00;padding:10px max(4vw,16px)}#msg:empty{display:none}
+@media(max-width:780px){.days{grid-template-columns:1fr}.day{display:grid;grid-template-columns:4.3em 40px 1fr auto;gap:8px;align-items:center;padding:8px 12px;}.day em{display:block;margin:0}.day svg{width:40px;height:40px;margin:0}.day div.r{margin:0;font-size:13px}.day .t{font-size:21px}.two{grid-template-columns:minmax(0,1fr)}#stage{aspect-ratio:1/1}}
+</style></head><body>
+<div id="msg" role="status"></div>
+<header class="band top"><div class="in">
+<div class="meta"><span>Falun, Schweden · 1. bis 10. Januar 2027</span><span id="upd"></span><button id="ref">Daten aktualisieren</button></div>
+<h1 id="h1">Daten werden geladen</h1><p class="lead" id="lead"></p><div class="days" id="days"></div></div></header>
+<section class="band"><div class="in"><h2>Temperaturverlauf</h2>
+<p class="sub">Je breiter das Band, desto uneiniger sind sich die Modelle. In etwa 8 von 10 Fällen sollte die Temperatur im hellen Band liegen.</p>
+<div class="key"><span><i class="l" style="background:var(--blue)"></i>wahrscheinlichster Verlauf</span><span><i style="background:#9dc8f7"></i>50 %</span><span><i style="background:#dcebfb"></i>80 %</span><span><i class="l" style="background:#7b858d"></i>üblicher Tageswert 1991–2020</span></div>
+<div class="chart" id="fan"></div></div></section>
+<section class="band map"><div class="in"><h2>Was das Wetter nach Falun bringt</h2><p class="sub" id="mapsub"></p>
+<div class="ctl" id="layers"></div><div id="stage"><canvas id="c0"></canvas><canvas id="c1"></canvas><canvas id="c2"></canvas></div>
+<div class="leg" id="leg"></div>
+<div class="time" id="time"><button id="play">Abspielen</button><input type="range" id="step" min="0" value="0" aria-label="Zeitpunkt der Karte"><output id="when" for="step"></output></div></div></section>
+<section class="band"><div class="in two">
+<div><h2>Wie genau ist das?</h2><p class="sub" id="versub"></p><div class="chart" id="ver"></div></div>
+<div><h2>Frühere Jahre im Vergleich</h2><p class="sub" id="hissub"></p><div class="chart" id="his"></div></div></div></section>
+<section class="band pale"><div class="in"><h2>Was die einzelnen Modelle sagen</h2><p class="sub">Tagesmittel in °C. Bei den Modellen ist ihr typischer Fehler für Falun-Lugnet schon herausgerechnet. WeatherNext 3, SMHI und yr.no dienen nur zum Vergleich und fließen nicht ein.</p><div class="scroll"><table id="tab"></table></div></div></section>
+<section class="band"><div class="in"><h2>Großwetterlage im Hintergrund</h2><p class="sub">Diese Größen ordnen die Lage ein. Sie werden nicht zusätzlich eingerechnet, weil die Modelle Ozean, Eis und Stratosphäre schon enthalten.</p><div class="fac" id="fac"></div></div></section>
+<section class="band pale"><div class="in"><h2>Methode und Quellen</h2>
+<p>Für acht Modelle werden archivierte Vorhersagen der letzten Winter mit den Messwerten der SMHI-Station Falun-Lugnet (161 m) verglichen. Daraus ergeben sich für jedes Modell und jeden Vorhersagetag ein typischer Fehler, der abgezogen wird, und ein Gewicht. Dazu kommen die Ensembles mit <span id="nens"></span> Einzelläufen. Je weiter der Tag entfernt ist, desto mehr zählt das Ensemble.</p>
+<p id="wn"></p>
+<p>Die alten Vorhersagen reichen nur 7 Tage voraus. Für weiter entfernte Tage, oben mit „Trend“ markiert, gelten die Fehlerwerte von Tag 7 mit zusätzlichem Spielraum. Wie genau diese Tage sind, ist nicht geprüft.</p>
+<p>Die Mischung aus Hauptläufen und Ensemble ist eine feste Annahme, weil es keine archivierten Ensembles zum Nachprüfen gab. Schneemengen sind mit rund 1 cm je Millimeter geschätzt. Wind ist nicht an Messungen geeicht. Tiefst- und Höchstwerte gelten wie bei SMHI von 19 bis 19 Uhr. In Senken und am See kann es bei klarem Himmel mehrere Grad kälter sein.</p>
+<ul class="src" id="src"></ul>
+<p class="sub">Wetterdaten: <a href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0), <a href="https://www.smhi.se/data">SMHI</a>, <a href="https://api.met.no/">MET Norway</a> und <a href="https://www.cpc.ncep.noaa.gov/">NOAA CPC</a>. Die Daten wurden kombiniert und nachgeeicht. Private Auswertung, keine amtliche Vorhersage: Warnungen gibt es bei <a href="https://www.smhi.se/">SMHI</a>.</p></div></section>
+<script src="data/data.js"></script>
+<script>{
+const $=i=>document.getElementById(i),D=window.DATA,TZ='Europe/Stockholm',live=['localhost','127.0.0.1'].includes(location.hostname);
+const n1=x=>x==null?'–':(Math.round(x*10)/10+0).toLocaleString('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1}).replace('-','−');
+const n0=x=>x==null?'–':String(Math.round(x)+0).replace('-','−'),pc=x=>x==null?'–':Math.round(x*100)+' %';
+const el=(t,txt,cls)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e};
+const NS='http://www.w3.org/2000/svg',S=(p,t,a,txt)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;p.append(e);return e};
+const wd=(d,o)=>new Date(d+'T12:00Z').toLocaleDateString('de-DE',{timeZone:TZ,...o});
+
+// ---- Aktualisieren ----
+const btn=$('ref');let seen=null;
+async function poll(){try{const s=await(await fetch('api/status')).json();
+  btn.disabled=s.running;btn.textContent=s.running?'Lädt neue Daten …':'Daten aktualisieren';
+  if(s.error)$('msg').textContent='Aktualisierung fehlgeschlagen, es gilt der letzte Stand. '+s.error;
+  if(seen!==null&&s.mtime>seen+1&&!s.running)location.reload();if(seen===null)seen=D?s.mtime:0;setTimeout(poll,s.running?3000:30000)}
+  catch(e){btn.disabled=true;btn.textContent='Server ist aus';setTimeout(poll,30000)}}
+if(live){btn.onclick=async()=>{btn.disabled=true;$('msg').textContent='';await fetch('api/refresh',{method:'POST',headers:{'X-Falun':'1'}});setTimeout(poll,600)};poll()}else btn.hidden=true;
+
+if(!D)$('lead').textContent='Der erste Abruf dauert ein bis zwei Minuten. Bitte die Seite danach neu laden.';else{
+// ---- Kopf ----
+const days=D.days.filter(d=>d.tmean),by=(k,s)=>days.reduce((a,b)=>s*(b[k].best-a[k].best)>0?b:a);
+const cold=by('tmin',-1),warm=by('tmax',1),lw=d=>'am '+wd(d.date,{weekday:'long'})+', '+wd(d.date,{day:'numeric',month:'long'}),sh=d=>'am '+wd(d.date,{day:'numeric',month:'long'}).replace(' ','\u00a0'),avg=days.reduce((s,d)=>s+d.tmean.best,0)/days.length,cl=days.reduce((s,d)=>s+d.clim.tmean,0)/days.length;
+$('h1').textContent=`Am mildesten ${sh(warm)}, am kältesten ${sh(cold)} mit etwa ${n0(cold.tmin.best)} °C`;
+const snow=days.reduce((a,b)=>b.p_snow>a.p_snow?b:a),dif=avg-cl;
+$('lead').textContent=`Im Mittel der ${days.length} Tage ${n1(avg)} °C, `+(Math.abs(dif)<.8?'das ist nahe am Üblichen':`das sind ${n1(Math.abs(dif))} Grad ${dif>0?'mehr':'weniger'} als üblich`)+`. Die beste Chance auf Neuschnee besteht ${lw(snow)} (${pc(snow.p_snow)} für mindestens 1 cm, am ehesten rund ${n0(snow.snow[1])} cm). `+(D.snow_now[1]!=null?`Zuletzt gemessene Schneehöhe: ${n0(D.snow_now[1])} cm. `:'')+(()=>{const l=days[days.length-1];return l.tmean.sd>=3?`Zum ${wd(l.date,{day:'numeric',month:'long'})} hin wird die Vorhersage deutlich unsicherer.`:''})();
+$('upd').textContent='Stand '+new Date(D.generated*1e3).toLocaleString('de-DE',{timeZone:TZ,day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})+' Uhr';
+const cloud='<path d="M14 38a9 9 0 0 1 1-18 13 13 0 0 1 25-1 10 10 0 0 1 0 19z" fill="#e9eef1"/><path d="M14 38a9 9 0 0 1-8-6c6 3 30 3 43-3a10 10 0 0 1-9 9z" fill="#b9c4cb"/>',sun='<circle cx="33" cy="17" r="10" fill="#ffc94d"/>';
+const flake=(x,y)=>`<path d="M${x-3} ${y}h6M${x-1.5} ${y-2.6}l3 5.2M${x+1.5} ${y-2.6}l-3 5.2" stroke="#fff" stroke-width="1.5"/>`,drop=(x,y)=>`<path d="M${x+1} ${y-3}l-2 6" stroke="#9dc8f7" stroke-width="2.4" stroke-linecap="round"/>`;
+const icon=d=>{const c=d.cloud?d.cloud[1]:80,wet=d.p_precip>=.45,sn=d.snow&&d.precip&&d.precip[1]>0&&d.snow[1]/d.precip[1]>=.6;
+ return `<svg viewBox="0 0 54 54" aria-hidden="true">`+(wet?cloud+[14,27,40].map((x,i)=>(sn||(d.snow[1]>.2&&i==1)?flake:drop)(x,46)).join(''):c<35?sun.replace('33','27').replace('17','27').replace('10','14'):c<80?sun+cloud:cloud)+'</svg>'};
+for(const d of days){const e=el('article',null,'day');const b=el('b',wd(d.date,{weekday:'short',day:'numeric',month:'numeric'}));if(d.lead>7)b.append(el('em','Trend'));e.append(b);e.insertAdjacentHTML('beforeend',icon(d));
+ const t=el('div',n0(d.tmax.best)+'° ','t');t.append(el('small','/ '+n0(d.tmin.best)+'°'));e.append(t);
+ const r=el('div',null,'r');for(const x of [`Nachts ${n0(d.tmin.p10)} bis ${n0(d.tmin.p90)}°`,`Niederschlag ${pc(d.p_precip)}`,d.snow[2]>=1?`Schnee ${n0(d.snow[0])}–${n0(d.snow[2])} cm`:'Kaum Schnee',`Wind bis ${n0(d.wind[1])} m/s`])r.append(el('div',x));e.append(r);$('days').append(e)}
+
+// ---- Diagramme ----
+function chart(id,h,draw){const b=$(id),svg=S(b,'svg',{role:'img'}),tip=el('div',null,'tip');b.append(tip);
+ const go=()=>{const w=b.clientWidth;svg.replaceChildren();svg.setAttribute('height',h);svg.setAttribute('viewBox',`0 0 ${w} ${h}`);
+  draw(svg,w,h,(x,y,t)=>{if(t==null){tip.style.display='none';return}tip.textContent=t;tip.style.display='block';tip.style.left=Math.max(0,Math.min(w-tip.offsetWidth,x-tip.offsetWidth/2))+'px';tip.style.top=Math.max(0,y-tip.offsetHeight-12)+'px'})};
+ const ro=new ResizeObserver(go);ro.observe(b)}
+const grid=(s,x0,x1,ys,y,fmt)=>{for(const v of ys){S(s,'line',{x1:x0,x2:x1,y1:y(v),y2:y(v),stroke:v===0?'#8b959c':'#e1e5e8'});S(s,'text',{x:x0-8,y:y(v)+4,'text-anchor':'end'},fmt(v))}};
+const rng=(a,b,s)=>{const r=[];for(let v=Math.ceil(a/s)*s;v<=b;v+=s)r.push(v);return r};
+chart('fan',340,(s,w,h,tip)=>{const H=D.hourly,L=36,R=w-4,T=8,B=h-30,t0=H[0][0],t1=t0+days.length*864e2;
+ s.setAttribute('aria-label','Temperaturverlauf mit Unsicherheitsband');
+ const lo=Math.min(...H.map(r=>r[1]))-1,hi=Math.max(...H.map(r=>r[5]))+1,x=t=>L+(t-t0)/(t1-t0)*(R-L),y=v=>T+(hi-v)/(hi-lo)*(B-T);
+ grid(s,L,R,rng(lo,hi,5),y,v=>n0(v)+'°');
+ const area=(a,b,f)=>S(s,'path',{fill:f,d:'M'+H.map(r=>x(r[0])+' '+y(r[a])).join('L')+'L'+[...H].reverse().map(r=>x(r[0])+' '+y(r[b])).join('L')+'Z'});
+ area(1,5,'#dcebfb');area(2,4,'#9dc8f7');if(lo<0&&hi>0)S(s,'line',{x1:L,x2:R,y1:y(0),y2:y(0),stroke:'#8b959c'});
+ days.forEach((d,i)=>{const a=x(t0+i*864e2),b=x(t0+(i+1)*864e2);if(i)S(s,'line',{x1:a,x2:a,y1:T,y2:B,stroke:'#c9d0d5','stroke-dasharray':'2 4'});
+  S(s,'line',{x1:a,x2:b,y1:y(d.clim.tmean),y2:y(d.clim.tmean),stroke:'#7b858d','stroke-width':2,'stroke-dasharray':'6 4'});
+  S(s,'text',{x:(a+b)/2,y:h-8,'text-anchor':'middle'},wd(d.date,w<560?{weekday:'short'}:{weekday:'short',day:'numeric',month:'short'}))});
+ S(s,'path',{fill:'none',stroke:'#257de0','stroke-width':2.5,'stroke-linejoin':'round',d:'M'+H.map(r=>x(r[0])+' '+y(r[3])).join('L')});
+ const c=S(s,'line',{y1:T,y2:B,stroke:'#1b2126',visibility:'hidden'}),hit=S(s,'rect',{x:L,y:T,width:R-L,height:B-T,fill:'transparent'});
+ hit.onpointermove=e=>{const t=t0+(e.clientX-s.getBoundingClientRect().left-L)/(R-L)*(t1-t0),r=H.reduce((a,b)=>Math.abs(b[0]-t)<Math.abs(a[0]-t)?b:a);c.setAttribute('x1',x(r[0]));c.setAttribute('x2',x(r[0]));c.setAttribute('visibility','visible');
+  tip(x(r[0]),y(r[5]),`${n1(r[3])} °C  ${new Date(r[0]*1e3).toLocaleString('de-DE',{timeZone:TZ,weekday:'short',hour:'2-digit',minute:'2-digit'})}\n50 %: ${n1(r[2])} bis ${n1(r[4])}\n80 %: ${n1(r[1])} bis ${n1(r[5])}`)};
+ hit.onpointerleave=()=>{c.setAttribute('visibility','hidden');tip()}});
+
+const V=D.verification.tmean,m=(l,k)=>V[l][k].mae;
+$('versub').textContent=`Test an ${V[3].weighted.n} Wintertagen seit November 2024: So weit lag das Tagesmittel im Schnitt daneben, wenn der geprüfte Monat nicht zur Eichung diente. Am 3. Tag sind es ${n1(m(3,'weighted'))} °C, am 7. Tag ${n1(m(7,'weighted'))} °C.`;
+chart('ver',300,(s,w,h,tip)=>{const L=36,R=w-118,T=10,B=h-44,hi=Math.max(...[1,2,3,4,5,6,7].map(l=>m(l,'clim')))+.4,x=l=>L+(l-1)/6*(R-L),y=v=>B-v/hi*(B-T);
+ s.setAttribute('aria-label','Mittlerer Fehler je Vorhersagetag');grid(s,L,R,rng(0,hi,1),y,v=>n0(v)+'°');
+ const K=[['clim','Klimamittel','#7b858d'],['m:ecmwf_ifs025','ECMWF allein','#f47230'],['weighted','Kombination','#257de0']];let last=-99;
+ for(const[k,nm,c]of K){S(s,'path',{fill:'none',stroke:c,'stroke-width':2.5,d:'M'+[1,2,3,4,5,6,7].map(l=>x(l)+' '+y(m(l,k))).join('L')});for(let l=1;l<8;l++)S(s,'circle',{cx:x(l),cy:y(m(l,k)),r:4,fill:c,stroke:'#fff','stroke-width':2});
+  const yy=Math.max(last+17,y(m(7,k))+4);last=yy;S(s,'line',{x1:R+10,x2:R+22,y1:yy-4,y2:yy-4,stroke:c,'stroke-width':3});S(s,'text',{x:R+27,y:yy,class:'k'},nm)}
+ for(let l=1;l<8;l++){S(s,'text',{x:x(l),y:B+18,'text-anchor':'middle'},l);const z=S(s,'rect',{x:x(l)-(R-L)/12,y:T,width:(R-L)/6,height:B-T,fill:'transparent'});
+  z.onpointermove=()=>tip(x(l),y(m(l,'clim')),`${l}. Vorhersagetag\n`+[...K].reverse().map(([k,nm])=>`${n1(m(l,k))} °C  ${nm}`).join('\n'));z.onpointerleave=()=>tip()}
+ S(s,'text',{x:(L+R)/2,y:h-6,'text-anchor':'middle'},'Tage im Voraus')});
+
+const J=D.jan_history,lowY=J.reduce((a,b)=>b[1]<a[1]?b:a),hiY=J.reduce((a,b)=>b[1]>a[1]?b:a);
+$('hissub').textContent=`Mittel der ersten Januarwoche in Falun seit 1991: von ${n1(lowY[1])} °C (${lowY[0]}) bis ${n1(hiY[1])} °C (${hiY[0]}). Rot ist die Vorhersage für den 1. bis 7. Januar 2027.`;
+chart('his',300,(s,w,h,tip)=>{const A=[...J.filter(r=>r[0]<2027),[2027,Math.round(days.slice(0,7).reduce((s,d)=>s+d.tmean.best,0)/7*10)/10]],L=36,R=w-4,T=10,B=h-28,lo=Math.min(...A.map(r=>r[1]))-1,hi=Math.max(1,...A.map(r=>r[1]))+1,st=(R-L)/(A[A.length-1][0]-A[0][0]+1),y=v=>T+(hi-v)/(hi-lo)*(B-T);
+ s.setAttribute('aria-label','Mitteltemperatur der ersten Januarwoche je Jahr');grid(s,L,R,rng(lo,hi,5),y,v=>n0(v)+'°');
+ for(const[Y,v]of A){const i=Y-A[0][0],a=L+i*st,c=Y==2027?'#7d1f1a':'#84b9f3';S(s,'rect',{x:a+1,width:Math.max(2,st-2),y:Math.min(y(0),y(v)),height:Math.max(1,Math.abs(y(v)-y(0))),rx:2,fill:c});
+  if(Y%5==0&&Y<2025||Y==2027)S(s,'text',{x:a+st/2,y:h-8,'text-anchor':Y==2027?'end':'middle',...(Y==2027?{class:'k',x:R}:{})},Y);
+  const z=S(s,'rect',{x:a,width:st,y:T,height:B-T,fill:'transparent'});z.onpointermove=()=>tip(a+st/2,y(Math.max(0,v)),`${n1(v)} °C  ${Y}${Y==2027?' (Vorhersage)':''}`);z.onpointerleave=()=>tip()}});
+
+// ---- Tabelle ----
+const tb=$('tab'),hd=tb.createTHead().insertRow(),bd=tb.createTBody();hd.append(el('th',''));days.forEach(d=>hd.append(el('th',wd(d.date,{weekday:'short',day:'numeric',month:'numeric'}))));
+const row=(nm,f,c)=>{const r=bd.insertRow();if(c)r.className=c;r.append(el('td',nm));days.forEach(d=>r.append(el('td',f(d))))};
+row('Unsere Kombination',d=>n1(d.tmean.best),'us');row('80-%-Bereich',d=>`${n0(d.tmean.p10)} bis ${n0(d.tmean.p90)}`);
+const W3='google_weathernext3_ensemble_mean';for(const k in D.models)if(k!==W3)row(D.models[k],d=>n1((d.models[k]||{}).tmean));
+row(D.models[W3],d=>n1((d.models[W3]||{}).tmean),'sep');row('SMHI (offiziell)',d=>n1((d.official.smhi||{}).tmean));row('yr.no (offiziell)',d=>n1((d.official.metno||{}).tmean));row('Üblich 1991–2020',d=>n1(d.clim.tmean),'sep');
+if(days.some(d=>d.obs))row('Gemessen',d=>n1((d.obs||{}).tmean));
+
+// ---- Hintergrund ----
+const fac=(v,t,p)=>{const e=el('div');e.append(el('strong',v),el('b',t),el('p',p));$('fac').append(e)},sg=x=>(x>0?'+':'')+n1(x),dd=s=>wd(s,{day:'numeric',month:'numeric'});
+if(D.pdiff){const q=D.pdiff.filter(r=>r[0]>=D.hourly[0][0]-3600),a=q.slice(0,8).reduce((s,r)=>s+r[1],0)/8,b=q.slice(-8).reduce((s,r)=>s+r[1],0)/8;fac(`${n0(a)} → ${n0(b)} hPa`,'Druckgefälle Azoren–Island',`Mittel der ersten und letzten beiden Tage. ${b<a-4?'Es nimmt ab, der milde Westwind lässt also eher nach.':b>a+4?'Es nimmt zu, das stärkt eher den milden Westwind.':'Es bleibt etwa gleich.'}`)}
+if(D.nao){const r=D.nao[D.nao.length-1];fac(sg(r[1]),'NAO-Index am '+dd(r[0]),r[1]>.5?'Positiv: kräftige Westströmung, im Winter eher mild für Schweden.':r[1]<-.5?'Negativ: schwache Westströmung, im Winter eher kalt für Schweden.':'Nahe null: kein klares Signal.')}
+if(D.ao){const r=D.ao[D.ao.length-1];fac(sg(r[1]),'Arktische Oszillation am '+dd(r[0]),r[1]>.5?'Positiv: Die Kaltluft bleibt eher in der Arktis.':r[1]<-.5?'Negativ: Kaltluft kann leichter nach Süden ausbrechen.':'Nahe null: kein klares Signal.')}
+if(D.vortex&&D.vortex.length){const r=D.vortex[D.vortex.length-1];fac(n0(r[1])+' m/s','Polarwirbel am '+dd(r[0]),(r[1]>0?'Westwind in rund 30 km Höhe, der Wirbel ist intakt.':'Ostwind in rund 30 km Höhe, der Wirbel ist zusammengebrochen.')+' Wirkt meist erst nach Wochen.')}
+if(D.ocean){const i=D.grid.lat.indexOf(60)*D.grid.lon.length+D.grid.lon.indexOf(17.5),v=D.ocean.sst[i];if(v!=null)fac(n1(v)+' °C','Ostsee nahe Gävle','Offenes Wasser liefert bei Ostwind Feuchte für Schneeschauer.')}
+if(D.enso)fac(sg(D.enso.anom)+' °C','El-Niño-Region 3.4',(D.enso.anom>=.5?'El Niño':D.enso.anom<=-.5?'La Niña':'Neutral')+'. Für einzelne Tage in Falun kaum aussagekräftig.');
+
+{const L=[1,2,3,4,5,6,7].filter(l=>V[l].wn_with),av=k=>L.reduce((s,l)=>s+V[l][k].mae,0)/L.length,n2=x=>x.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
+$('wn').textContent=(L.length?`Google WeatherNext 2 fließt mit Einzelläufen und Ensemblemittel ein. Auf ${V[L[0]].wn_with.n} Testtagen dieses Winters liegt der mittlere Fehler der Kombination über alle Vorlaufzeiten mit WeatherNext 2 bei ${n2(av('wn_with'))} °C, ohne bei ${n2(av('wn_without'))} °C. Das ist ein kurzer Zeitraum und noch kein sicherer Beleg. `:'')+'Für WeatherNext 3 gibt es noch kein Vorhersagearchiv, sein Fehler lässt sich daher nicht herausrechnen.'}
+$('nens').textContent=Object.values(D.ensembles).reduce((s,e)=>s+e.n,0);
+const grp={};for(const s of Object.values(D.sources)){const g=grp[s.name]||(grp[s.name]={w:[],bad:0,old:0});g.w.push(s.what);if(!s.ok)g.bad=1;if(s.stale)g.old=1}
+for(const k in grp){const g=grp[k],l=el('li',k),w=[...new Set(g.w)];l.append(el('small',k.startsWith('SMHI Falun')?'Temperatur, Niederschlag und Schneehöhe':k.includes('Previous')?'Archivierte Vorhersagen der letzten Winter':w.join(', ')));if(g.bad)l.append(el('span','nicht erreichbar','bad'));else if(g.old)l.append(el('span','älterer Stand','bad'));$('src').append(l)}
+const bad=Object.values(D.sources).filter(s=>!s.ok||s.stale).length;if(bad&&!$('msg').textContent)$('msg').textContent=`${bad} Quellen fehlen oder sind veraltet. Details stehen unten bei den Quellen.`;
+
+// ---- Karte ----
+const G=D.grid,NX=G.lon.length,NY=G.lat.length,A=D.atmos,O=D.ocean,rad=Math.PI/180;
+const LC=(()=>{const a=45*rad,b=65*rad,t=x=>Math.tan(Math.PI/4+x/2),n=Math.log(Math.cos(a)/Math.cos(b))/Math.log(t(b)/t(a)),F=Math.cos(a)*t(a)**n/n,l0=-1,r0=F/t(56.5*rad)**n;
+ return{n,l0,f:(lo,la)=>{const r=F/t(Math.max(-60,la)*rad)**n,h=n*(lo-l0)*rad;return[r*Math.sin(h),r0-r*Math.cos(h)]},i:(x,y)=>{const Y=r0-y,r=Math.hypot(x,Y);return[l0+Math.atan2(x,Y)/n/rad,(2*Math.atan((F/r)**(1/n))-Math.PI/2)/rad]}}})();
+const mix=(st,v)=>{if(v<=st[0][0])return st[0][1];for(let i=1;i<st.length;i++)if(v<=st[i][0]){const[a,p]=st[i-1],[b,q]=st[i],f=(v-a)/(b-a);return p.map((c,k)=>c+(q[k]-c)*f)}return st[st.length-1][1]};
+const LAY={
+ druck:{n:'Druck und Luftmassen',s:'t850',iso:'p',st:4,vec:['u','v'],k:9,ht:1,ramp:[[-22,[58,150,245,235]],[-10,[44,98,150,225]],[0,[62,74,84,215]],[8,[160,82,74,225]],[16,[240,104,96,235]]],lab:['−22 °C','0','+16 °C'],t:'Farbe: Temperatur in rund 1,5 km Höhe. Linien: Luftdruck am Boden alle 4 hPa. H und T sind Hoch- und Tiefdruckzentren, die Striche zeigen den Bodenwind.'},
+ jet:{n:'Jetstream',s:'jet',iso:'z500',st:80,vec:['ju','jv'],k:2.6,ramp:[[15,[21,36,48,0]],[35,[15,74,150,190]],[55,[37,125,224,225]],[80,[182,213,248,245]]],lab:['15 m/s','48','80 m/s'],t:'Farbe und Striche: Wind in rund 9 km Höhe. Linien: Höhe der 500-hPa-Fläche. Tiefdruckgebiete ziehen meist an diesem Windband entlang.'},
+ regen:{n:'Niederschlag',s:'rr',iso:'p',st:4,ht:1,ramp:[[.2,[21,36,48,0]],[1,[15,74,150,170]],[6,[51,140,237,225]],[20,[204,227,253,250]]],lab:['0','10','20 mm'],t:'Farbe: Regen und Schnee in den folgenden 6 Stunden, als Wasser gemessen. Linien: Luftdruck am Boden.'},
+ meer:{n:'Meeresströmung',ramp:[[-1,[40,30,34,255]],[8,[110,52,28,255]],[16,[214,96,36,255]],[24,[255,205,160,255]]],lab:['−1 °C','12','24 °C'],t:'Farbe: Wassertemperatur an der Oberfläche. Striche: aktuelle Strömung. Der Nordatlantikstrom hält Skandinavien im Winter vergleichsweise mild. Das Raster ist zu grob für schmale Küstenströme.'}};
+let cur=A?'druck':'meer',W,Ht,sc,cs=7,cw,ch,geo,step=0,vx,vy,parts=[],timer=null,raf=0;
+const X=(lo,la)=>{const[x,y]=LC.f(lo,la);return[W/2+x*sc,Ht/2-y*sc]},ctx=['c0','c1','c2'].map(i=>$(i).getContext('2d')),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const cr=(a,b,c,d,t)=>b+.5*t*(c-a+t*(2*a-5*b+4*c-d+t*(3*(b-c)+d-a))),cl0=(v,a,b)=>v<a?a:v>b?b:v;
+function samp(f){const r=new Float32Array(cw*ch);for(let i=0;i<r.length;i++){const gx=geo[i*3],gy=geo[i*3+1];if(gx<0||gy<0||gx>NX-1||gy>NY-1){r[i]=NaN;continue}
+ const x=Math.min(NX-2,gx|0),y=Math.min(NY-2,gy|0),u=gx-x,v=gy-y,q=[];let bad=0;for(let j=-1;j<3;j++){const o=cl0(y+j,0,NY-1)*NX,p=[-1,0,1,2].map(k=>f[o+cl0(x+k,0,NX-1)]);if(p.includes(null)){bad=1;break}q.push(cr(...p,u))}
+ if(!bad){r[i]=cr(...q,v);continue}
+ let s=0,w=0;for(const[a,b,k]of[[0,0,(1-u)*(1-v)],[1,0,u*(1-v)],[0,1,(1-u)*v],[1,1,u*v]]){const z=f[(y+b)*NX+x+a];if(z!=null){s+=z*k;w+=k}}r[i]=w>.01?s/w:NaN}return r}
+function size(){const b=$('stage');W=b.clientWidth;Ht=b.clientHeight;const dpr=Math.min(2,devicePixelRatio||1);ctx.forEach(c=>{c.canvas.width=W*dpr;c.canvas.height=Ht*dpr;c.setTransform(dpr,0,0,dpr,0,0)});
+ sc=Math.max(Ht/.54,W/.98);cw=Math.ceil(W/cs)+1;ch=Math.ceil(Ht/cs)+1;geo=new Float32Array(cw*ch*3);
+ for(let j=0;j<ch;j++)for(let i=0;i<cw;i++){const[lo,la]=LC.i((i*cs-W/2)/sc,(Ht/2-j*cs)/sc),k=(j*cw+i)*3;geo[k]=(lo-G.lon[0])/(G.lon[1]-G.lon[0]);geo[k+1]=(la-G.lat[0])/(G.lat[1]-G.lat[0]);geo[k+2]=LC.n*(lo-LC.l0)*rad}
+ parts=Array.from({length:Math.round(W*Ht/650)},()=>({x:Math.random()*W,y:Math.random()*Ht,a:Math.random()*80}));draw()}
+const landPath=()=>{const p=new Path2D();for(const r of D.land||[]){r.forEach((q,i)=>{const[x,y]=X(q[0],q[1]);i?p.lineTo(x,y):p.moveTo(x,y)});p.closePath()}return p};
+function contour(c,f,lev){c.beginPath();const E=[];for(let j=0;j<ch-1;j++)for(let i=0;i<cw-1;i++){const a=f[j*cw+i],b=f[j*cw+i+1],d=f[(j+1)*cw+i+1],e=f[(j+1)*cw+i];if(!(a+b+d+e===a+b+d+e))continue;const p=[];
+ const t=(u,v,x0,y0,x1,y1)=>{if((u<lev)!==(v<lev)){const k=(lev-u)/(v-u);p.push([(i+x0+(x1-x0)*k)*cs,(j+y0+(y1-y0)*k)*cs])}};t(a,b,0,0,1,0);t(b,d,1,0,1,1);t(d,e,1,1,0,1);t(e,a,0,1,0,0);
+ for(let q=0;q+1<p.length;q+=2){c.moveTo(...p[q]);c.lineTo(...p[q+1]);E.push(p[q])}}c.stroke();return E}
+function halo(c,t,x,y,font,fill){c.font=font;c.textAlign='center';c.textBaseline='middle';c.lineWidth=4;c.strokeStyle='#0e1a24';c.lineJoin='round';c.strokeText(t,x,y);c.fillStyle=fill;c.fillText(t,x,y)}
+function draw(){const L=LAY[cur],c=ctx[0],o=ctx[2],sea=cur==='meer',F=sea?null:A.f,at=k=>F[k][step];c.clearRect(0,0,W,Ht);o.clearRect(0,0,W,Ht);ctx[1].clearRect(0,0,W,Ht);const land=landPath();
+ c.fillStyle='#152430';c.fillRect(0,0,W,Ht);if(!sea){c.fillStyle='#24353f';c.fill(land)}
+ const U=sea?O.cu:L.vec&&at(L.vec[0]),Vv=sea?O.cv:L.vec&&at(L.vec[1]),f=samp(sea?O.sst:L.s==='jet'?at('ju').map((u,i)=>u==null?null:Math.hypot(u,at('jv')[i])):at(L.s));
+ const im=new ImageData(cw,ch);for(let i=0;i<f.length;i++){if(f[i]===f[i])im.data.set(mix(L.ramp,f[i]),i*4)}const tmp=document.createElement('canvas');tmp.width=cw;tmp.height=ch;tmp.getContext('2d').putImageData(im,0,0);c.imageSmoothingQuality='high';c.drawImage(tmp,-cs/2,-cs/2,cw*cs,ch*cs);
+ if(sea){o.fillStyle='#24353f';o.fill(land)}(sea?o:c).strokeStyle='rgba(255,255,255,.55)';(sea?o:c).lineWidth=1;(sea?o:c).stroke(land);
+ if(L.iso){const z=samp(at(L.iso));let a=1e9,b=-1e9;for(const v of z)if(v===v){a=Math.min(a,v);b=Math.max(b,v)}
+  for(let l=Math.ceil(a/L.st)*L.st;l<=b;l+=L.st){o.strokeStyle='rgba(255,255,255,.8)';o.lineWidth=l%(L.st*5)===0?1.8:.9;const E=contour(o,z,l);const m=E.filter(p=>p[0]>50&&p[0]<W-50&&p[1]>24&&p[1]<Ht-24);if(m.length>25&&(L.st*2,l%(L.st*2)===0)){const p=m[m.length*.37|0];halo(o,String(l),p[0],p[1],'600 12px system-ui','#dfe7ec')}}
+  if(L.ht){const R=Math.round(.075*sc/cs),got=[];for(let j=4;j<ch-4;j++)for(let i=4;i<cw-4;i++){const v=z[j*cw+i];if(v!==v)continue;let hi=1,lo=1,mn=1e9,mx=-1e9,cn=0,tot=0;for(let q=-R;q<=R&&(hi||lo);q+=2)for(let p=-R;p<=R;p+=2){if(p*p+q*q>R*R)continue;tot++;const y=j+q,x=i+p;if(y<0||x<0||y>=ch||x>=cw)continue;const w=z[y*cw+x];if(w!==w)continue;cn++;if(w>v)hi=0;if(w<v)lo=0;mn=Math.min(mn,w);mx=Math.max(mx,w)}
+    if((hi||lo)&&cn>tot*.7&&mx-mn>3.5&&!got.some(g=>Math.hypot(g[0]-i,g[1]-j)<R))got.push([i,j,hi?'H':'T',v])}
+   for(const[i,j,t,v]of got){const x=cl0(i*cs,24,W-24),y=cl0(j*cs,24,Ht-32);halo(o,t,x,y,'700 28px system-ui',t==='H'?'#8cc3ff':'#ff9a92');halo(o,String(Math.round(v)),x,y+22,'600 13px system-ui','#fff')}}}
+ const[fx,fy]=X(D.station.lon,D.station.lat);o.beginPath();o.arc(fx,fy,6,0,7);o.fillStyle='#fff';o.fill();o.lineWidth=3;o.strokeStyle='#a32a22';o.stroke();halo(o,'Falun',fx+30,fy-13,'700 15px system-ui','#fff');
+ if(U){const a=samp(U),b=samp(Vv),k=sea?1.5/.25:L.k/60;vx=new Float32Array(a.length);vy=new Float32Array(a.length);for(let i=0;i<a.length;i++){const g=geo[i*3+2],cc=Math.cos(g),s=Math.sin(g);vx[i]=(a[i]*cc-b[i]*s)*k*1.2;vy[i]=-(a[i]*s+b[i]*cc)*k*1.2
+   ;/* Drehung um die Meridiankonvergenz */}}else vx=null;
+ if(calm&&vx){ctx[1].clearRect(0,0,W,Ht);for(let i=0;i<30;i++)move(false)}
+ if(!sea)$('when').textContent=new Date(A.times[step]*1e3).toLocaleString('de-DE',{timeZone:TZ,weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' Uhr'}
+function move(fade){const c=ctx[1];if(fade){c.globalCompositeOperation='destination-in';c.fillStyle='rgba(0,0,0,.93)';c.fillRect(0,0,W,Ht);c.globalCompositeOperation='source-over'}
+ c.strokeStyle='rgba(255,255,255,.55)';c.lineWidth=1.1;c.beginPath();for(const p of parts){const i=Math.round(p.y/cs)*cw+Math.round(p.x/cs),a=vx[i],b=vy[i];if(p.a++>80||!(a===a)||p.x<0||p.y<0||p.x>W||p.y>Ht){p.x=Math.random()*W;p.y=Math.random()*Ht;p.a=Math.random()*40;continue}c.moveTo(p.x,p.y);p.x+=a;p.y+=b;c.lineTo(p.x,p.y)}c.stroke()}
+let vis=true;const io=new IntersectionObserver(e=>vis=e[0].isIntersecting);io.observe($('stage'));
+const loop=()=>{if(vis&&vx)move(true);raf=requestAnimationFrame(loop)};
+const layer=k=>{cur=k;for(const b of $('layers').children)b.setAttribute('aria-pressed',b.dataset.k===k);const L=LAY[k];$('mapsub').textContent=L.t;$('time').style.visibility=k==='meer'?'hidden':'visible';
+ const g=$('leg'),i=el('i'),lo=L.ramp[0][0],hi=L.ramp[L.ramp.length-1][0];i.style.background=`linear-gradient(90deg,${L.ramp.map(([v,c])=>`rgba(${c.slice(0,3)},${c[3]/255}) ${(v-lo)/(hi-lo)*100}%`)})`;g.replaceChildren(el('span',L.lab[0]),i,el('span',L.lab[2]));draw()};
+for(const k in LAY){if(k==='meer'?!O:!A)continue;const b=el('button',LAY[k].n);b.dataset.k=k;b.onclick=()=>layer(k);$('layers').append(b)}
+if(A||O){if(A){const s=$('step');s.max=A.times.length-1;step=Math.max(0,A.times.findIndex(t=>t>=D.hourly[0][0]+12*3600));s.value=step;s.oninput=()=>{step=+s.value;draw()};
+ const stop=()=>{clearInterval(timer);timer=null;$('play').textContent='Abspielen'};$('play').onclick=()=>{if(timer)return stop();$('play').textContent='Anhalten';timer=setInterval(()=>{step=(step+1)%A.times.length;s.value=step;draw()},900)}}
+ let first=1;const ro=new ResizeObserver(()=>{size();if(first){first=0;layer(cur);if(!calm)loop()}});ro.observe($('stage'))}else $('stage').textContent='Kartendaten sind gerade nicht erreichbar.';
+}}</script></body></html>
